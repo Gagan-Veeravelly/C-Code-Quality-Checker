@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>C Code Quality Checker</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --border: #334155;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --code-bg: #0d1117;
+            --code-text: #c9d1d9;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 2rem 1rem;
+        }
+        .container { max-width: 1000px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 0.5rem; font-size: 2.2rem; letter-spacing: -0.5px; }
+        .subtitle { text-align: center; color: var(--text-muted); margin-bottom: 2rem; font-size: 0.95rem; }
+        
+        .input-section { background: var(--surface); padding: 1.5rem; border-radius: 12px; margin-bottom: 1.5rem; border: 1px solid var(--border); }
+        textarea {
+            width: 100%; height: 220px; background: var(--code-bg); color: var(--code-text);
+            border: 1px solid var(--border); border-radius: 8px; padding: 1rem;
+            font-family: 'Fira Code', 'Consolas', monospace; font-size: 0.9rem; resize: vertical;
+        }
+        textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+        
+        .btn-group { display: flex; gap: 0.8rem; margin-top: 1rem; }
+        button {
+            flex: 1; padding: 0.75rem; border: none; border-radius: 8px;
+            font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
+        }
+        #runBtn { background: var(--accent); color: white; }
+        #runBtn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+        #resetBtn { background: #475569; color: white; }
+        #resetBtn:hover { background: #64748b; }
+
+        .output-grid { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
+        @media (min-width: 768px) { .output-grid { grid-template-columns: 1fr 1.2fr; } }
+        
+        .panel { background: var(--surface); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--border); }
+        h2 { font-size: 1.15rem; margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--accent); }
+        
+        .metrics-list, .include-list { list-style: none; }
+        .metrics-list li {
+            padding: 0.6rem 0; border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .metrics-list li:last-child { border-bottom: none; }
+        .metric-val { font-weight: 600; font-family: monospace; }
+        
+        .include-list li {
+            padding: 0.5rem 0.8rem; margin-bottom: 0.5rem; border-radius: 6px;
+            font-size: 0.9rem; border-left: 3px solid transparent;
+        }
+        .ok { background: rgba(16, 185, 129, 0.1); border-left-color: var(--success); }
+        .warn { background: rgba(245, 158, 11, 0.1); border-left-color: var(--warning); }
+        .empty { color: var(--text-muted); font-style: italic; }
+
+        pre {
+            background: var(--code-bg); padding: 1rem; border-radius: 8px;
+            overflow-x: auto; font-family: monospace; font-size: 0.85rem;
+            color: var(--code-text); white-space: pre-wrap; word-break: break-word;
+            min-height: 150px; margin-bottom: 0.8rem;
+        }
+        .copy-btn {
+            background: #475569; color: white; font-size: 0.9rem; padding: 0.5rem 1rem;
+            width: auto; display: none; margin-left: auto;
+        }
+        .copy-btn:hover { background: #64748b; }
+        .footer { text-align: center; margin-top: 2rem; color: var(--text-muted); font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⚙️ C Code Quality Checker</h1>
+        <p class="subtitle">Paste your C code below to analyze metrics, detect unused includes, and auto-fix formatting.</p>
+        
+        <div class="input-section">
+            <textarea id="codeInput" placeholder="#include <stdio.h>\n\nint main() {\n    printf(&quot;Hello, World!\n&quot;);\n    return 0;\n}"></textarea>
+            <div class="btn-group">
+                <button id="runBtn">🔍 Analyze & Fix</button>
+                <button id="resetBtn">🗑️ Reset</button>
+            </div>
+        </div>
+
+        <div class="output-grid">
+            <div class="panel">
+                <h2>📊 Quality Report</h2>
+                <ul class="metrics-list" id="metrics">
+                    <li class="empty">Metrics will appear here after analysis.</li>
+                </ul>
+                <h3 style="margin: 1.2rem 0 0.6rem; font-size: 1rem;">📦 Include Analysis</h3>
+                <ul class="include-list" id="includes">
+                    <li class="empty">Include checks will appear here after analysis.</li>
+                </ul>
+            </div>
+            <div class="panel">
+                <h2>✨ Fixed C Code</h2>
+                <pre id="fixedCode">Fixed code will appear here...</pre>
+                <button class="copy-btn" id="copyBtn">📋 Copy Fixed Code</button>
+            </div>
+        </div>
+        <p class="footer">Client-side implementation mirroring <code>SWproject.sh</code> logic. No data leaves your browser.</p>
+    </div>
+
+    <script>
+        const codeInput = document.getElementById('codeInput');
+        const runBtn = document.getElementById('runBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const copyBtn = document.getElementById('copyBtn');
+        const metricsEl = document.getElementById('metrics');
+        const includesEl = document.getElementById('includes');
+        const fixedCodeEl = document.getElementById('fixedCode');
+
+        runBtn.addEventListener('click', () => {
+            const code = codeInput.value;
+            if (!code.trim()) {
+                alert("Please paste some C code first!");
+                return;
+            }
+
+            // 1. Metrics Calculation (Matches AWK logic from bash script)
+            const lines = code.split('\n');
+            let blank = 0, comments = 0, codeLines = 0;
+
+            for (let line of lines) {
+                if (/^\s*$/.test(line)) {
+                    blank++;
+                } else if (/^\s*\/\//.test(line) || /^\s*\/\*/.test(line)) {
+                    comments++;
+                } else {
+                    codeLines++;
+                }
+            }
+
+            metricsEl.innerHTML = `
+                <li><span>Total Lines</span><span class="metric-val">${lines.length}</span></li>
+                <li><span>Code Lines</span><span class="metric-val">${codeLines}</span></li>
+                <li><span>Comment Lines</span><span class="metric-val">${comments}</span></li>
+                <li><span>Blank Lines</span><span class="metric-val">${blank}</span></li>
+            `;
+
+            // 2. Include Analysis (Matches grep/sed logic from bash script)
+            const includeRegex = /^#include\s*[<"]?([^.>"]+).*/;
+            const includeLines = code.match(/^#include.*$/gm) || [];
+            includesEl.innerHTML = '';
+
+            if (includeLines.length === 0) {
+                includesEl.innerHTML = '<li class="empty">No #include directives found.</li>';
+            } else {
+                // Remove all #include lines to check usage in the rest of the code
+                const codeWithoutIncludes = code.replace(/^#include.*$/gm, '');
+
+                includeLines.forEach(line => {
+                    const match = line.match(includeRegex);
+                    if (match) {
+                        const libName = match[1];
+                        const isUsed = codeWithoutIncludes.includes(libName);
+                        const li = document.createElement('li');
+                        li.className = isUsed ? 'ok' : 'warn';
+                        li.textContent = isUsed 
+                            ? `[OK] Library '${libName}' is used.` 
+                            : `[!] WARNING: Library '${libName}' appears unused.`;
+                        includesEl.appendChild(li);
+                    }
+                });
+            }
+
+            // 3. Style Fixes (Matches sed logic from bash script)
+            let fixedCode = code;
+            // Replace tabs with 4 spaces
+            fixedCode = fixedCode.replace(/\t/g, '    ');
+            // Add space after comma if missing (e.g., ",a" -> ", a")
+            fixedCode = fixedCode.replace(/,([^\s])/g, ', $1');
+
+            fixedCodeEl.textContent = fixedCode;
+            copyBtn.style.display = 'inline-block';
+        });
+
+        resetBtn.addEventListener('click', () => {
+            codeInput.value = '';
+            metricsEl.innerHTML = '<li class="empty">Metrics will appear here after analysis.</li>';
+            includesEl.innerHTML = '<li class="empty">Include checks will appear here after analysis.</li>';
+            fixedCodeEl.textContent = 'Fixed code will appear here...';
+            copyBtn.style.display = 'none';
+        });
+
+        copyBtn.addEventListener('click', () => {
+            const code = fixedCodeEl.textContent;
+            navigator.clipboard.writeText(code).then(() => {
+                const originalText = copyBtn.textContent;
+                copyBtn.textContent = '✅ Copied!';
+                setTimeout(() => copyBtn.textContent = originalText, 2000);
+            });
+        });
+    </script>
+</body>
+</html>
